@@ -16,9 +16,14 @@ export class BootScene extends Phaser.Scene {
     this.makeHeart();
     LEVELS.forEach((lvl, i) => this.makeThemeTiles(i, lvl.theme));
 
-    // Загружаем фото: localStorage → сервер (фиксированный ключ 'main').
-    let saved = PhotoStore.load();
-    if (!saved) saved = await PhotoStore.loadRemote();
+    // Сервер всегда в приоритете — так фото одинаковое на всех устройствах.
+    let saved = await PhotoStore.loadRemote();
+    if (!saved) {
+      // Сервер недоступен — берём из localStorage.
+      saved = PhotoStore.load();
+      // Если в кэше есть фото — заливаем его на сервер (первый запуск с ПК).
+      if (saved) PhotoStore._syncToServer(saved);
+    }
     if (saved) {
       try { await PhotoStore.applyToTextures(this.textures, saved); }
       catch { /* битые данные — останется дефолт */ }
