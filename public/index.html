@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <!-- Мобайл-фёрст: фиксируем масштаб, запрещаем зум пользователя -->
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0d1b2a" />
+  <title>superDario</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- Контейнер, в который Phaser вставит canvas -->
+  <div id="game-root"></div>
+
+  <!-- Оверлей загрузки/кропа фото-персонажа (скрыт по умолчанию) -->
+  <div id="photo-modal" class="hidden">
+    <div class="photo-card">
+      <h2>Твой персонаж</h2>
+      <p class="photo-sub">Загрузи фото — это будет лицо героя</p>
+
+      <div id="crop-viewport">
+        <img id="crop-img" alt="" />
+        <span id="crop-hint">Нажми «Выбрать фото»</span>
+      </div>
+
+      <input id="zoom" type="range" min="1" max="3" step="0.01" value="1" />
+
+      <label class="file-btn">
+        📷 Выбрать фото
+        <input id="file-input" type="file" accept="image/*" capture="user" hidden />
+      </label>
+
+      <div class="photo-actions">
+        <button id="photo-cancel" class="btn-ghost">Отмена</button>
+        <button id="photo-save" class="btn-primary">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phaser отдаётся сервером из node_modules -->
+  <script src="/vendor/phaser.min.js"></script>
+  <!-- Точка входа игры (ES-модуль) -->
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

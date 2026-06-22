@@ -1,0 +1,19 @@
+{
+  "name": "superdario",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mobile web 2D platformer with a custom photo-based character",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server/index.js",
+    "start": "node server/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^4.22.2",
+    "phaser": "^3.90.0"
+  }
+}

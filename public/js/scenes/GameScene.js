@@ -1,0 +1,343 @@
+// ──────────────────────────────────────────────────────────────
+// GameScene — полноценный игровой уровень (data-driven по levels.js):
+// темовый фон + параллакс, земля с ямами, парящие платформы,
+// монетки, шипы, патрулирующие враги (можно «затоптать» прыжком),
+// цель-флаг, очки/жизни, экраны победы и проигрыша.
+//
+// Управление: ускорение + трение, прыжок с coyote-time, буфером
+// и переменной высотой (дольше держишь — выше прыжок).
+// ──────────────────────────────────────────────────────────────
+import { GAME, PHYSICS, RULES } from '../config.js';
+import { LEVELS, TILE, GROUND_TOP } from '../levels.js';
+import { PHOTO_TEXTURE } from '../photo/PhotoStore.js';
+import { Controls } from '../controls/Controls.js';
+import { makeButton } from '../ui/Button.js';
+
+export class GameScene extends Phaser.Scene {
+  constructor() {
+    super('GameScene');
+  }
+
+  init(data) {
+    this.levelIndex = data?.level ?? 0;
+    this.level = LEVELS[this.levelIndex];
+    this.score = data?.score ?? 0;
+    this.lives = RULES.START_LIVES;
+    this.levelDone = false;
+    this.invuln = false;
+  }
+
+  create() {
+    const lvl = this.level;
+    const worldW = lvl.worldWidth;
+
+    // Мир выше экрана — чтобы можно было падать в ямы (и ловить падение).
+    this.physics.world.setBounds(0, -200, worldW, GAME.HEIGHT + 700);
+    this.cameras.main.setBounds(0, 0, worldW, GAME.HEIGHT);
+
+    this._createBackground(lvl.theme, worldW);
+    this._createPlatforms(lvl);
+    this._createSpikes(lvl);
+    this._createCoins(lvl);
+    this._createEnemies(lvl);
+    this._createGoal(lvl);
+    this._createPlayer(lvl);
+
+    // Столкновения и пересечения.
+    this.physics.add.collider(this.player, this.platforms);
+    this.physics.add.collider(this.enemies, this.platforms);
+    this.physics.add.overlap(this.player, this.coins, this._collectCoin, null, this);
+    this.physics.add.overlap(this.player, this.enemies, this._hitEnemy, null, this);
+    this.physics.add.overlap(this.player, this.spikes, () => this._hurt('spike'), null, this);
+    this.physics.add.overlap(this.player, this.goal, this._completeLevel, null, this);
+
+    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+    this.cameras.main.setDeadzone(120, 200);
+
+    this.controls = new Controls(this);
+    this._createHud(lvl);
+
+    // Таймеры «фила» управления.
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.isJumping = false;
+  }
+
+  // ── фон ──
+  _createBackground(t, worldW) {
+    const sky = this.add.graphics().setScrollFactor(0).setDepth(-30);
+    sky.fillGradientStyle(t.skyTop, t.skyTop, t.skyBottom, t.skyBottom, 1);
+    sky.fillRect(0, 0, GAME.WIDTH, GAME.HEIGHT);
+
+    if (t.night) {
+      const stars = this.add.graphics().setScrollFactor(0.1).setDepth(-25);
+      stars.fillStyle(0xffffff, 0.8);
+      for (let i = 0; i < 70; i++) {
+        stars.fillCircle(
+          Phaser.Math.Between(0, GAME.WIDTH), Phaser.Math.Between(0, GAME.HEIGHT * 0.6),
+          Phaser.Math.FloatBetween(0.5, 1.6)
+        );
+      }
+    }
+
+    const hillKey = `hill-${this.levelIndex}`;
+    for (let x = 0; x < worldW; x += 280) {
+      this.add.image(x, GAME.HEIGHT - TILE + 20, hillKey)
+        .setOrigin(0.5, 1).setScrollFactor(0.4).setDepth(-20)
+        .setScale(Phaser.Math.FloatBetween(0.8, 1.2));
+    }
+    for (let i = 0; i < Math.ceil(worldW / 320); i++) {
+      this.add.image(Phaser.Math.Between(0, worldW), Phaser.Math.Between(60, 300), 'cloud')
+        .setTint(t.cloud).setAlpha(t.cloudAlpha).setScrollFactor(0.65).setDepth(-15)
+        .setScale(Phaser.Math.FloatBetween(0.6, 1.1));
+    }
+  }
+
+  // ── земля (с ямами) + платформы ──
+  _createPlatforms(lvl) {
+    this.platforms = this.physics.add.staticGroup();
+    const groundKey = `ground-${this.levelIndex}`;
+    const platKey = `platform-${this.levelIndex}`;
+
+    for (const [x0, x1] of lvl.groundSegments) {
+      for (let x = x0; x < x1; x += TILE) {
+        this.platforms.create(x + TILE / 2, GROUND_TOP + TILE / 2, groundKey);
+      }
+    }
+    for (const [x, y, count] of lvl.platforms) {
+      for (let i = 0; i < count; i++) {
+        this.platforms.create(x + i * TILE + TILE / 2, y, platKey);
+      }
+    }
+  }
+
+  _createSpikes(lvl) {
+    this.spikes = this.physics.add.staticGroup();
+    for (const [x, count] of lvl.spikes ?? []) {
+      for (let i = 0; i < count; i++) {
+        const s = this.spikes.create(x + i * TILE + TILE / 2, GROUND_TOP - 13, 'spike');
+        s.body.setSize(TILE, 16).setOffset(0, 10);
+      }
+    }
+  }
+
+  _createCoins(lvl) {
+    this.coins = this.physics.add.group({ allowGravity: false, immovable: true });
+    for (const [x, y] of lvl.coins ?? []) {
+      const c = this.coins.create(x, y, 'coin');
+      this.tweens.add({
+        targets: c, y: y - 8, duration: 700, yoyo: true, repeat: -1,
+        ease: 'Sine.inOut', delay: Phaser.Math.Between(0, 600),
+      });
+    }
+  }
+
+  _createEnemies(lvl) {
+    this.enemies = this.physics.add.group();
+    for (const e of lvl.enemies ?? []) {
+      const startY = e.y ?? GROUND_TOP - 24;
+      const enemy = this.enemies.create(e.x, startY, 'enemy');
+      enemy.setDisplaySize(40, 40).setCollideWorldBounds(false);
+      enemy.body.setSize(enemy.width * 0.8, enemy.height * 0.8);
+      enemy.minX = e.min; enemy.maxX = e.max; enemy.speed = e.speed; enemy.dir = 1;
+      enemy.setVelocityX(e.speed);
+    }
+  }
+
+  _createGoal(lvl) {
+    this.goal = this.physics.add.staticGroup();
+    const flag = this.goal.create(lvl.goal.x, GROUND_TOP, 'flag').setOrigin(0.5, 1);
+    flag.body.setSize(30, 96).setOffset(0, 0);
+    flag.refreshBody();
+    // Лёгкое колыхание флага.
+    this.tweens.add({ targets: flag, scaleX: 0.92, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+  }
+
+  _createPlayer(lvl) {
+    const key = this.textures.exists(PHOTO_TEXTURE) ? PHOTO_TEXTURE : 'player-default';
+    this.spawnX = lvl.spawn.x;
+    this.spawnY = GROUND_TOP - 70;
+    this.player = this.physics.add.sprite(this.spawnX, this.spawnY, key);
+    this.player.setDisplaySize(50, 50);
+    this.player.body.setSize(this.player.width * 0.7, this.player.height * 0.86);
+    this.player.body.setMaxVelocity(PHYSICS.MOVE_SPEED, 1700);
+    this.baseScaleX = this.player.scaleX;
+    this.baseScaleY = this.player.scaleY;
+    this.wasOnGround = true;
+    this._squashUntil = 0;
+  }
+
+  // ── HUD ──
+  _createHud(lvl) {
+    this.add.text(GAME.WIDTH / 2, 22, lvl.name, {
+      fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(1000).setShadow(0, 2, '#000', 4);
+
+    makeButton(this, 58, 28, 92, 38, '‹ Меню',
+      () => this.scene.start('MenuScene'),
+      { fill: 0x394867, fillTop: 0x55668c, fontSize: 14 })
+      .setScrollFactor(0).setDepth(1000);
+
+    this.scoreText = this.add.text(GAME.WIDTH - 14, 52, '0', {
+      fontSize: '22px', fontStyle: 'bold', color: '#ffe07a',
+    }).setOrigin(1, 0.5).setScrollFactor(0).setDepth(1000).setShadow(0, 2, '#000', 3);
+    this.add.image(GAME.WIDTH - 92, 52, 'coin').setScale(0.8).setScrollFactor(0).setDepth(1000);
+    this._updateScore(0);
+
+    // Сердца-жизни.
+    this.hearts = [];
+    for (let i = 0; i < RULES.START_LIVES; i++) {
+      this.hearts.push(
+        this.add.image(20 + i * 30, 70, 'heart').setScrollFactor(0).setDepth(1000)
+      );
+    }
+  }
+
+  _updateScore(add) {
+    this.score += add;
+    this.scoreText.setText(`${this.score}`);
+  }
+
+  _updateHearts() {
+    this.hearts.forEach((h, i) => h.setAlpha(i < this.lives ? 1 : 0.2));
+  }
+
+  // ── взаимодействия ──
+  _collectCoin(player, coin) {
+    coin.disableBody(true, true);
+    this._updateScore(RULES.COIN_SCORE);
+    this._popText(coin.x, coin.y, `+${RULES.COIN_SCORE}`, '#ffe07a');
+  }
+
+  _hitEnemy(player, enemy) {
+    if (!enemy.active) return;
+    const stomp = this.player.body.velocity.y > 0
+      && this.player.body.bottom <= enemy.body.top + 18;
+    if (stomp) {
+      enemy.disableBody(true, true);
+      this.player.setVelocityY(PHYSICS.STOMP_BOUNCE);
+      this.isJumping = true;
+      this._updateScore(RULES.ENEMY_SCORE);
+      this._popText(enemy.x, enemy.y - 10, `+${RULES.ENEMY_SCORE}`, '#9bffb0');
+    } else {
+      this._hurt('enemy', enemy.x);
+    }
+  }
+
+  _hurt(cause, fromX = 0) {
+    if (this.invuln || this.levelDone) return;
+    this.lives -= 1;
+    this._updateHearts();
+    this.cameras.main.shake(180, 0.012);
+
+    if (this.lives <= 0) {
+      this.scene.start('GameOverScene', { levelIndex: this.levelIndex, score: this.score });
+      return;
+    }
+
+    if (cause === 'fall') {
+      // Падение в яму — телепорт на старт уровня.
+      this.player.setVelocity(0, 0).setPosition(this.spawnX, this.spawnY);
+    } else if (cause === 'enemy') {
+      const dir = fromX < this.player.x ? 1 : -1;
+      this.player.setVelocity(dir * 240, -340);
+    }
+
+    // Неуязвимость + мигание.
+    this.invuln = true;
+    const flash = this.tweens.add({
+      targets: this.player, alpha: 0.25, duration: 120, yoyo: true, repeat: -1,
+    });
+    this.time.delayedCall(RULES.INVULN_MS, () => {
+      this.invuln = false; flash.stop(); this.player.setAlpha(1);
+    });
+  }
+
+  _completeLevel() {
+    if (this.levelDone) return;
+    this.levelDone = true;
+    this.player.setVelocity(0, 0);
+    this.player.body.setAccelerationX(0);
+
+    const isLast = this.levelIndex >= LEVELS.length - 1;
+    this.time.delayedCall(400, () => {
+      if (isLast) this.scene.start('WinScene', { score: this.score });
+      else this.scene.start('LevelCompleteScene', { levelIndex: this.levelIndex, score: this.score });
+    });
+  }
+
+  _popText(x, y, label, color) {
+    const t = this.add.text(x, y, label, {
+      fontSize: '18px', fontStyle: 'bold', color,
+    }).setOrigin(0.5).setDepth(1200);
+    this.tweens.add({
+      targets: t, y: y - 36, alpha: 0, duration: 650, ease: 'Quad.out',
+      onComplete: () => t.destroy(),
+    });
+  }
+
+  // ── главный цикл ──
+  update(time, delta) {
+    if (this.levelDone) return;
+    const p = this.player;
+    const onGround = p.body.blocked.down || p.body.touching.down;
+
+    // Таймеры прыжка.
+    this.coyoteTimer = onGround ? PHYSICS.COYOTE_MS : this.coyoteTimer - delta;
+    if (this.controls.consumeJumpPress()) this.jumpBufferTimer = PHYSICS.JUMP_BUFFER_MS;
+    else this.jumpBufferTimer -= delta;
+
+    // Горизонтальное движение (ускорение + трение).
+    const dir = this.controls.moveX;
+    p.setDragX(onGround ? PHYSICS.DRAG_GROUND : PHYSICS.DRAG_AIR);
+    if (dir !== 0) {
+      p.setAccelerationX(dir * (onGround ? PHYSICS.ACCEL : PHYSICS.AIR_ACCEL));
+      p.setFlipX(dir < 0);
+    } else {
+      p.setAccelerationX(0);
+    }
+
+    // Прыжок (буфер + coyote).
+    if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
+      p.setVelocityY(PHYSICS.JUMP_VELOCITY);
+      this.jumpBufferTimer = 0; this.coyoteTimer = 0; this.isJumping = true;
+      this._squash(0.82, 1.18);
+    }
+    // Переменная высота: отпустил рано — обрезаем подъём.
+    if (this.isJumping && !this.controls.jumpHeld && p.body.velocity.y < 0) {
+      p.body.velocity.y *= PHYSICS.JUMP_CUT;
+      this.isJumping = false;
+    }
+    if (onGround) this.isJumping = false;
+
+    // Squash при приземлении.
+    if (onGround && !this.wasOnGround) this._squash(1.22, 0.8);
+    this.wasOnGround = onGround;
+
+    // «Дыхание» в покое.
+    if (dir === 0 && onGround && time > this._squashUntil) {
+      const b = 1 + Math.sin(time / 280) * 0.03;
+      p.setScale(this.baseScaleX * b, this.baseScaleY * (2 - b));
+    }
+
+    // Патруль врагов.
+    this.enemies.children.iterate((e) => {
+      if (!e || !e.active) return;
+      if (e.x <= e.minX && e.dir < 0) { e.dir = 1; e.setVelocityX(e.speed); e.setFlipX(true); }
+      else if (e.x >= e.maxX && e.dir > 0) { e.dir = -1; e.setVelocityX(-e.speed); e.setFlipX(false); }
+    });
+
+    // Падение в яму.
+    if (p.y > GAME.HEIGHT + 90) this._hurt('fall');
+  }
+
+  _squash(sx, sy) {
+    this._squashUntil = this.time.now + 220;
+    this.tweens.killTweensOf(this.player);
+    this.player.setScale(this.baseScaleX * sx, this.baseScaleY * sy);
+    this.tweens.add({
+      targets: this.player, scaleX: this.baseScaleX, scaleY: this.baseScaleY,
+      duration: 200, ease: 'Back.out',
+    });
+  }
+}
