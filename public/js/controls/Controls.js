@@ -45,7 +45,7 @@ export class Controls {
     };
 
     // Визуал — простые кружки без интерактивности (обработка ниже).
-    const labels = { left: '◀', right: '▶', jump: '⬆' };
+    const labels = { left: '◀', right: '▶', jump: '▲' };
     const colors = { left: 0xffffff, right: 0xffffff, jump: 0x4ade80 };
     for (const [key, btn] of Object.entries(this._btns)) {
       btn.gfx = this.scene.add.circle(btn.x, btn.y, btn.r, colors[key], 0.15)

@@ -21,8 +21,6 @@ export class MenuScene extends Phaser.Scene {
 
     this.add.text(cx, 115, 'superDario', { fontSize: '58px', fontStyle: 'bold', color: '#ffffff' })
       .setOrigin(0.5).setShadow(0, 4, '#000000', 10, false, true);
-    this.add.text(cx, 170, 'платформер с твоим лицом', { fontSize: '17px', color: '#aee9ff' })
-      .setOrigin(0.5).setAlpha(0.85);
 
     // Шарик с фото — превью персонажа.
     const avatarKey = this.textures.exists(PHOTO_TEXTURE) ? PHOTO_TEXTURE : 'player-default';
