@@ -11,8 +11,8 @@ export const PHYSICS = {
   AIR_ACCEL: 1000,        // в воздухе медленнее набирает скорость
   DRAG_GROUND: 1800,      // торможение на земле
   DRAG_AIR: 400,          // торможение в воздухе
-  JUMP_VELOCITY: -860,    // высота прыжка ≈ 180px
-  JUMP_CUT: 0.45,         // ранний отпуск = низкий прыжок
+  JUMP_VELOCITY: -1020,   // высота прыжка ≈ 260px
+  JUMP_CUT: 0.38,         // ранний отпуск = низкий прыжок
   STOMP_BOUNCE: -480,
   COYOTE_MS: 120,
   JUMP_BUFFER_MS: 150,
