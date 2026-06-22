@@ -1,70 +1,48 @@
-// ──────────────────────────────────────────────────────────────
-// Хранилище фото-персонажа.
-// Стратегия: localStorage (быстро, офлайн) + синхронизация с API /api/character.
-// При сохранении — сначала localStorage, затем POST на сервер в фоне.
-// При загрузке — сначала localStorage, при промахе — GET с сервера.
-// uid — случайный идентификатор устройства, живёт в localStorage.
-// ──────────────────────────────────────────────────────────────
-const KEY      = 'superdario:photo';
-const UID_KEY  = 'superdario:uid';
+// Фото хранится под фиксированным ключом 'main' — одинаковым на всех устройствах.
+// Так фото, загруженное с ПК, автоматически появляется на телефоне.
+const KEY       = 'superdario:photo';
+const FIXED_UID = 'main';
 export const PHOTO_TEXTURE = 'player-photo';
-
-function getUid() {
-  let uid = localStorage.getItem(UID_KEY);
-  if (!uid) {
-    uid = crypto.randomUUID();
-    localStorage.setItem(UID_KEY, uid);
-  }
-  return uid;
-}
 
 export const PhotoStore = {
   load() {
     try { return localStorage.getItem(KEY) || null; } catch { return null; }
   },
 
-  // Попытаться загрузить фото с сервера (если в localStorage пусто).
   async loadRemote() {
     try {
-      const uid = getUid();
-      const res = await fetch(`/api/character?uid=${encodeURIComponent(uid)}`);
+      const res = await fetch(`/api/character?uid=${FIXED_UID}`);
       if (!res.ok) return null;
       const data = await res.json();
       if (data.photo) {
-        // Кэшируем локально для следующих запусков.
-        try { localStorage.setItem(KEY, data.photo); } catch { /* ignore quota */ }
+        try { localStorage.setItem(KEY, data.photo); } catch { }
         return data.photo;
       }
-    } catch { /* сервер недоступен — не страшно */ }
+    } catch { /* сервер недоступен — ок */ }
     return null;
   },
 
   save(dataURL) {
-    try { localStorage.setItem(KEY, dataURL); } catch { /* ignore quota */ }
-    // Синхронизируем с сервером в фоне — не блокируем UI.
+    try { localStorage.setItem(KEY, dataURL); } catch { }
     this._syncToServer(dataURL);
   },
 
   async _syncToServer(dataURL) {
     try {
-      const uid = getUid();
       await fetch('/api/character', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uid, photo: dataURL }),
+        body: JSON.stringify({ uid: FIXED_UID, photo: dataURL }),
       });
-    } catch { /* офлайн — localStorage уже сохранён */ }
+    } catch { }
   },
 
   clear() {
-    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(KEY); } catch { }
   },
 
-  hasPhoto() {
-    return Boolean(this.load());
-  },
+  hasPhoto() { return Boolean(this.load()); },
 
-  // Загружает/обновляет текстуру 'player-photo' в менеджере текстур Phaser.
   applyToTextures(textures, dataURL) {
     return new Promise((resolve) => {
       if (textures.exists(PHOTO_TEXTURE)) textures.remove(PHOTO_TEXTURE);

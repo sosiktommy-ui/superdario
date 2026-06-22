@@ -16,7 +16,7 @@ export class BootScene extends Phaser.Scene {
     this.makeHeart();
     LEVELS.forEach((lvl, i) => this.makeThemeTiles(i, lvl.theme));
 
-    // Загружаем фото: сначала localStorage, при промахе — с сервера.
+    // Загружаем фото: localStorage → сервер (фиксированный ключ 'main').
     let saved = PhotoStore.load();
     if (!saved) saved = await PhotoStore.loadRemote();
     if (saved) {
@@ -24,99 +24,9 @@ export class BootScene extends Phaser.Scene {
       catch { /* битые данные — останется дефолт */ }
     }
 
-    // Генерируем составную текстуру персонажа (фото + тело).
-    this._makePlayerTexture();
-
     this.scene.start('MenuScene');
   }
 
-  // ── Составная текстура персонажа ────────────────────────────
-  // Рисуем Canvas2D: тело (торс, руки, ноги, ботинки) + фото-голова сверху.
-  _makePlayerTexture() {
-    // Размеры частей тела (px)
-    const HEAD = 68;          // диаметр головы
-    const BW = 38, BH = 36;  // торс ширина/высота
-    const LW = 13, LH = 20;  // нога
-    const AW = 12, AH = 26;  // рука
-    const SH = 9;             // ботинок (shoe height)
-    const PAD = 3;            // зазор между торсом и руками
-
-    // Итоговые размеры холста
-    const CW = BW + (AW + PAD) * 2;  // 38+30 = 68
-    const CH = Math.round(HEAD * 0.56) + BH + LH + SH; // 38+36+20+9 = 103
-    const cx = CW / 2;
-    const bodyTop = Math.round(HEAD * 0.56); // голова перекрывается с торсом
-
-    const canvas = document.createElement('canvas');
-    canvas.width  = CW;
-    canvas.height = CH;
-    const ctx = canvas.getContext('2d');
-
-    const rr = (x, y, w, h, r) => {
-      ctx.beginPath();
-      if (ctx.roundRect) {
-        ctx.roundRect(x, y, w, h, r);
-      } else {
-        ctx.rect(x, y, w, h);
-      }
-    };
-
-    // ── Ботинки ──
-    ctx.fillStyle = '#0a1428';
-    rr(cx - BW / 2 + 2,         bodyTop + BH + LH - 2, LW, SH + 2, [0, 0, 4, 4]); ctx.fill();
-    rr(cx + BW / 2 - LW - 2,    bodyTop + BH + LH - 2, LW, SH + 2, [0, 0, 4, 4]); ctx.fill();
-
-    // ── Ноги ──
-    ctx.fillStyle = '#1a3880';
-    rr(cx - BW / 2 + 2,         bodyTop + BH - 4, LW, LH + 4, [0, 0, 3, 3]); ctx.fill();
-    rr(cx + BW / 2 - LW - 2,    bodyTop + BH - 4, LW, LH + 4, [0, 0, 3, 3]); ctx.fill();
-
-    // ── Руки ──
-    ctx.fillStyle = '#1e55a8';
-    rr(cx - BW / 2 - AW - PAD,  bodyTop + 4, AW, AH, 5); ctx.fill();
-    rr(cx + BW / 2 + PAD,        bodyTop + 4, AW, AH, 5); ctx.fill();
-
-    // ── Торс ──
-    ctx.fillStyle = '#2470d8';
-    rr(cx - BW / 2, bodyTop, BW, BH, 8); ctx.fill();
-
-    // Подсветка верха торса (блик)
-    const grad = ctx.createLinearGradient(cx, bodyTop, cx, bodyTop + 10);
-    grad.addColorStop(0, 'rgba(255,255,255,0.18)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = grad;
-    rr(cx - BW / 2 + 2, bodyTop + 2, BW - 4, 12, 6); ctx.fill();
-
-    // ── Голова (фото) ──
-    const hasPhoto = this.textures.exists(PHOTO_TEXTURE);
-    const photoKey = hasPhoto ? PHOTO_TEXTURE : 'player-default';
-    const tex = this.textures.get(photoKey);
-    const src = tex?.source[0]?.image;   // HTMLImageElement или HTMLCanvasElement
-
-    if (src) {
-      const hx = cx, hy = HEAD / 2;
-      const hr = HEAD / 2 - 1;
-
-      // Обрезка по кругу
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(hx, hy, hr, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(src, hx - hr, hy - hr, HEAD, HEAD);
-      ctx.restore();
-
-      // Белое кольцо-обводка
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth   = Math.round(HEAD * 0.055);
-      ctx.beginPath();
-      ctx.arc(hx, hy, hr - ctx.lineWidth / 2, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    this.textures.addCanvas('player-body', canvas);
-  }
-
-  // ── Дефолтный аватар ────────────────────────────────────────
   makeDefaultAvatar() {
     const s = 128;
     const g = this.add.graphics();
