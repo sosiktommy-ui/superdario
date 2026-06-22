@@ -1,10 +1,5 @@
-// ──────────────────────────────────────────────────────────────
-// BootScene — программно генерируем всю графику (без внешних ассетов):
-// темовые тайлы земли/платформ для каждого уровня, облака, холмы,
-// дефолтный аватар. Подгружаем сохранённое фото и идём в меню.
-// ──────────────────────────────────────────────────────────────
 import { LEVELS, TILE } from '../levels.js';
-import { PhotoStore } from '../photo/PhotoStore.js';
+import { PhotoStore, PHOTO_TEXTURE } from '../photo/PhotoStore.js';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -26,13 +21,102 @@ export class BootScene extends Phaser.Scene {
     if (!saved) saved = await PhotoStore.loadRemote();
     if (saved) {
       try { await PhotoStore.applyToTextures(this.textures, saved); }
-      catch { /* битые данные — игнор, останется дефолт */ }
+      catch { /* битые данные — останется дефолт */ }
     }
+
+    // Генерируем составную текстуру персонажа (фото + тело).
+    this._makePlayerTexture();
 
     this.scene.start('MenuScene');
   }
 
-  // Дефолтный аватар: круглый «жетон» со смайлом + белое кольцо.
+  // ── Составная текстура персонажа ────────────────────────────
+  // Рисуем Canvas2D: тело (торс, руки, ноги, ботинки) + фото-голова сверху.
+  _makePlayerTexture() {
+    // Размеры частей тела (px)
+    const HEAD = 68;          // диаметр головы
+    const BW = 38, BH = 36;  // торс ширина/высота
+    const LW = 13, LH = 20;  // нога
+    const AW = 12, AH = 26;  // рука
+    const SH = 9;             // ботинок (shoe height)
+    const PAD = 3;            // зазор между торсом и руками
+
+    // Итоговые размеры холста
+    const CW = BW + (AW + PAD) * 2;  // 38+30 = 68
+    const CH = Math.round(HEAD * 0.56) + BH + LH + SH; // 38+36+20+9 = 103
+    const cx = CW / 2;
+    const bodyTop = Math.round(HEAD * 0.56); // голова перекрывается с торсом
+
+    const canvas = document.createElement('canvas');
+    canvas.width  = CW;
+    canvas.height = CH;
+    const ctx = canvas.getContext('2d');
+
+    const rr = (x, y, w, h, r) => {
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x, y, w, h, r);
+      } else {
+        ctx.rect(x, y, w, h);
+      }
+    };
+
+    // ── Ботинки ──
+    ctx.fillStyle = '#0a1428';
+    rr(cx - BW / 2 + 2,         bodyTop + BH + LH - 2, LW, SH + 2, [0, 0, 4, 4]); ctx.fill();
+    rr(cx + BW / 2 - LW - 2,    bodyTop + BH + LH - 2, LW, SH + 2, [0, 0, 4, 4]); ctx.fill();
+
+    // ── Ноги ──
+    ctx.fillStyle = '#1a3880';
+    rr(cx - BW / 2 + 2,         bodyTop + BH - 4, LW, LH + 4, [0, 0, 3, 3]); ctx.fill();
+    rr(cx + BW / 2 - LW - 2,    bodyTop + BH - 4, LW, LH + 4, [0, 0, 3, 3]); ctx.fill();
+
+    // ── Руки ──
+    ctx.fillStyle = '#1e55a8';
+    rr(cx - BW / 2 - AW - PAD,  bodyTop + 4, AW, AH, 5); ctx.fill();
+    rr(cx + BW / 2 + PAD,        bodyTop + 4, AW, AH, 5); ctx.fill();
+
+    // ── Торс ──
+    ctx.fillStyle = '#2470d8';
+    rr(cx - BW / 2, bodyTop, BW, BH, 8); ctx.fill();
+
+    // Подсветка верха торса (блик)
+    const grad = ctx.createLinearGradient(cx, bodyTop, cx, bodyTop + 10);
+    grad.addColorStop(0, 'rgba(255,255,255,0.18)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    rr(cx - BW / 2 + 2, bodyTop + 2, BW - 4, 12, 6); ctx.fill();
+
+    // ── Голова (фото) ──
+    const hasPhoto = this.textures.exists(PHOTO_TEXTURE);
+    const photoKey = hasPhoto ? PHOTO_TEXTURE : 'player-default';
+    const tex = this.textures.get(photoKey);
+    const src = tex?.source[0]?.image;   // HTMLImageElement или HTMLCanvasElement
+
+    if (src) {
+      const hx = cx, hy = HEAD / 2;
+      const hr = HEAD / 2 - 1;
+
+      // Обрезка по кругу
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(src, hx - hr, hy - hr, HEAD, HEAD);
+      ctx.restore();
+
+      // Белое кольцо-обводка
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth   = Math.round(HEAD * 0.055);
+      ctx.beginPath();
+      ctx.arc(hx, hy, hr - ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    this.textures.addCanvas('player-body', canvas);
+  }
+
+  // ── Дефолтный аватар ────────────────────────────────────────
   makeDefaultAvatar() {
     const s = 128;
     const g = this.add.graphics();
@@ -51,7 +135,6 @@ export class BootScene extends Phaser.Scene {
     g.destroy();
   }
 
-  // Пушистое облако (тинтуется под тему уровня).
   makeCloud() {
     const w = 160, h = 80;
     const g = this.add.graphics();
@@ -64,7 +147,6 @@ export class BootScene extends Phaser.Scene {
     g.destroy();
   }
 
-  // Монетка — золотой кружок с бликом.
   makeCoin() {
     const s = 32;
     const g = this.add.graphics();
@@ -78,29 +160,27 @@ export class BootScene extends Phaser.Scene {
     g.destroy();
   }
 
-  // Враг — сердитый «колобок» с глазами, зубами и ножками.
   makeEnemy() {
     const s = 48;
     const g = this.add.graphics();
-    g.fillStyle(0x3a3a4a, 1); // ножки
+    g.fillStyle(0x3a3a4a, 1);
     g.fillRect(s * 0.26, s * 0.82, 9, 8);
     g.fillRect(s * 0.58, s * 0.82, 9, 8);
-    g.fillStyle(0xd64550, 1); // тело
+    g.fillStyle(0xd64550, 1);
     g.fillCircle(s / 2, s * 0.5, s * 0.38);
-    g.fillStyle(0xffffff, 1); // глаза
+    g.fillStyle(0xffffff, 1);
     g.fillCircle(s * 0.38, s * 0.45, 7);
     g.fillCircle(s * 0.62, s * 0.45, 7);
     g.fillStyle(0x1a1a22, 1);
     g.fillCircle(s * 0.4, s * 0.46, 3.5);
     g.fillCircle(s * 0.6, s * 0.46, 3.5);
-    g.fillStyle(0xffffff, 1); // зубы
+    g.fillStyle(0xffffff, 1);
     g.fillTriangle(s * 0.42, s * 0.62, s * 0.5, 0.62 * s, s * 0.46, s * 0.7);
     g.fillTriangle(s * 0.5, s * 0.62, s * 0.58, 0.62 * s, s * 0.54, s * 0.7);
     g.generateTexture('enemy', s, s);
     g.destroy();
   }
 
-  // Шипы — ряд острых треугольников.
   makeSpike() {
     const w = 48, h = 26;
     const g = this.add.graphics();
@@ -115,21 +195,19 @@ export class BootScene extends Phaser.Scene {
     g.destroy();
   }
 
-  // Цель уровня — флажок на шесте.
   makeFlag() {
     const w = 48, h = 96;
     const g = this.add.graphics();
-    g.fillStyle(0xdddddd, 1);          // шест
+    g.fillStyle(0xdddddd, 1);
     g.fillRect(w * 0.18, 4, 5, h - 4);
     g.fillStyle(0xffffff, 1);
-    g.fillCircle(w * 0.2 + 2, 6, 5);   // навершие
-    g.fillStyle(0xff3b6b, 1);          // флаг
+    g.fillCircle(w * 0.2 + 2, 6, 5);
+    g.fillStyle(0xff3b6b, 1);
     g.fillTriangle(w * 0.18 + 5, 10, w * 0.18 + 5, 48, w * 0.9, 29);
     g.generateTexture('flag', w, h);
     g.destroy();
   }
 
-  // Сердце для HUD (жизни).
   makeHeart() {
     const s = 28;
     const g = this.add.graphics();
@@ -141,9 +219,7 @@ export class BootScene extends Phaser.Scene {
     g.destroy();
   }
 
-  // Темовые тайлы: земля (с травой сверху) и платформа (со светлой кромкой).
   makeThemeTiles(i, theme) {
-    // Земля 48×48
     const gg = this.add.graphics();
     gg.fillStyle(theme.ground, 1);
     gg.fillRect(0, 0, TILE, TILE);
@@ -154,7 +230,6 @@ export class BootScene extends Phaser.Scene {
     gg.generateTexture(`ground-${i}`, TILE, TILE);
     gg.destroy();
 
-    // Платформа 48×24 со скруглением и подсветкой
     const w = TILE, h = 24;
     const gp = this.add.graphics();
     gp.fillStyle(theme.platform, 1);
@@ -164,7 +239,6 @@ export class BootScene extends Phaser.Scene {
     gp.generateTexture(`platform-${i}`, w, h);
     gp.destroy();
 
-    // Холм для параллакса (полукруг), тинтуется темой.
     const hw = 320, hh = 180;
     const gh = this.add.graphics();
     gh.fillStyle(theme.hill, 1);
