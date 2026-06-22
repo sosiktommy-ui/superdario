@@ -6,11 +6,11 @@ export const GAME = {
 
 export const PHYSICS = {
   GRAVITY_Y: 2000,
-  MOVE_SPEED: 210,        // медленнее — удобнее управлять
-  ACCEL: 1400,            // плавный разгон
-  AIR_ACCEL: 1000,        // в воздухе медленнее набирает скорость
-  DRAG_GROUND: 1800,      // торможение на земле
-  DRAG_AIR: 400,          // торможение в воздухе
+  MOVE_SPEED: 178,
+  ACCEL: 1190,
+  AIR_ACCEL: 850,
+  DRAG_GROUND: 1530,
+  DRAG_AIR: 340,
   JUMP_VELOCITY: -1020,   // высота прыжка ≈ 260px
   JUMP_CUT: 0.38,         // ранний отпуск = низкий прыжок
   STOMP_BOUNCE: -480,
