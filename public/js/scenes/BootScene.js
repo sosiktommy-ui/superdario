@@ -21,8 +21,9 @@ export class BootScene extends Phaser.Scene {
     this.makeHeart();
     LEVELS.forEach((lvl, i) => this.makeThemeTiles(i, lvl.theme));
 
-    // Если фото уже сохранено (localStorage) — поднимаем текстуру заранее.
-    const saved = PhotoStore.load();
+    // Загружаем фото: сначала localStorage, при промахе — с сервера.
+    let saved = PhotoStore.load();
+    if (!saved) saved = await PhotoStore.loadRemote();
     if (saved) {
       try { await PhotoStore.applyToTextures(this.textures, saved); }
       catch { /* битые данные — игнор, останется дефолт */ }
