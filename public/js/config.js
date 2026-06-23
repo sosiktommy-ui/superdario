@@ -6,13 +6,13 @@ export const GAME = {
 
 export const PHYSICS = {
   GRAVITY_Y: 2000,
-  MOVE_SPEED: 178,
-  ACCEL: 1190,
-  AIR_ACCEL: 850,
-  DRAG_GROUND: 1530,
-  DRAG_AIR: 340,
-  JUMP_VELOCITY: -1020,   // высота прыжка ≈ 260px
-  JUMP_CUT: 0.38,         // ранний отпуск = низкий прыжок
+  MOVE_SPEED: 165,
+  ACCEL: 2800,
+  AIR_ACCEL: 900,
+  DRAG_GROUND: 3800,
+  DRAG_AIR: 320,
+  JUMP_VELOCITY: -1020,
+  JUMP_CUT: 0.38,
   STOMP_BOUNCE: -480,
   COYOTE_MS: 120,
   JUMP_BUFFER_MS: 150,

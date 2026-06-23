@@ -112,11 +112,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   _createEnemies(lvl) {
+    const TEX  = { ghost: 'enemy-ghost', spike: 'enemy-spike' };
+    const SIZE = { ghost: [44, 52],      spike: [46, 46]       };
+
     this.enemies = this.physics.add.group();
     for (const e of lvl.enemies ?? []) {
-      const enemy = this.enemies.create(e.x, e.y ?? GROUND_TOP - 24, 'enemy');
-      enemy.setDisplaySize(40, 40).setCollideWorldBounds(false);
-      enemy.body.setSize(enemy.width * 0.8, enemy.height * 0.8);
+      const type     = e.type ?? 'basic';
+      const tex      = TEX[type]  ?? 'enemy';
+      const [dw, dh] = SIZE[type] ?? [40, 40];
+
+      const startY = e.y ?? GROUND_TOP - dh / 2 - 4;
+      const enemy  = this.enemies.create(e.x, startY, tex);
+      enemy.setDisplaySize(dw, dh).setCollideWorldBounds(false);
+      enemy.body.setSize(Math.round(dw * 0.78), Math.round(dh * 0.82));
+
       enemy.minX = e.min; enemy.maxX = e.max; enemy.speed = e.speed; enemy.dir = 1;
       enemy.setVelocityX(e.speed);
     }

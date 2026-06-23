@@ -11,6 +11,8 @@ export class BootScene extends Phaser.Scene {
     this.makeCloud();
     this.makeCoin();
     this.makeEnemy();
+    this.makeEnemyGhost();
+    this.makeEnemySpike();
     this.makeSpike();
     this.makeFlag();
     this.makeHeart();
@@ -19,9 +21,7 @@ export class BootScene extends Phaser.Scene {
     // Сервер всегда в приоритете — так фото одинаковое на всех устройствах.
     let saved = await PhotoStore.loadRemote();
     if (!saved) {
-      // Сервер недоступен — берём из localStorage.
       saved = PhotoStore.load();
-      // Если в кэше есть фото — заливаем его на сервер (первый запуск с ПК).
       if (saved) PhotoStore._syncToServer(saved);
     }
     if (saved) {
@@ -93,6 +93,77 @@ export class BootScene extends Phaser.Scene {
     g.fillTriangle(s * 0.42, s * 0.62, s * 0.5, 0.62 * s, s * 0.46, s * 0.7);
     g.fillTriangle(s * 0.5, s * 0.62, s * 0.58, 0.62 * s, s * 0.54, s * 0.7);
     g.generateTexture('enemy', s, s);
+    g.destroy();
+  }
+
+  makeEnemyGhost() {
+    const w = 46, h = 54;
+    const g = this.add.graphics();
+    // Волнистый низ — три бугорка
+    g.fillStyle(0x7744cc, 1);
+    g.fillCircle(9,  h - 11, 10);
+    g.fillCircle(23, h - 8,  11);
+    g.fillCircle(37, h - 11, 10);
+    // Основное тело
+    g.fillStyle(0x9966ff, 1);
+    g.fillEllipse(w / 2, h * 0.41, 42, h * 0.71);
+    // Блик сверху
+    g.fillStyle(0xccbbff, 0.55);
+    g.fillEllipse(w / 2 - 4, h * 0.22, 18, 12);
+    // Глаза — белые
+    g.fillStyle(0xffffff, 1);
+    g.fillEllipse(w * 0.31, h * 0.37, 15, 18);
+    g.fillEllipse(w * 0.69, h * 0.37, 15, 18);
+    // Зрачки
+    g.fillStyle(0x1a0044, 1);
+    g.fillCircle(w * 0.31, h * 0.395, 5);
+    g.fillCircle(w * 0.69, h * 0.395, 5);
+    // Блики на зрачках
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(w * 0.295, h * 0.375, 2);
+    g.fillCircle(w * 0.675, h * 0.375, 2);
+    // Рот — кривая
+    g.lineStyle(3, 0x3a0066, 1);
+    g.beginPath();
+    g.arc(w / 2, h * 0.59, 8, 0.18 * Math.PI, 0.82 * Math.PI, false);
+    g.strokePath();
+    g.generateTexture('enemy-ghost', w, h);
+    g.destroy();
+  }
+
+  makeEnemySpike() {
+    const s = 50;
+    const cx = s / 2, cy = s / 2;
+    const inner = 16, outer = 25;
+    const n = 8;
+    const g = this.add.graphics();
+    // Шипы
+    g.fillStyle(0xcc2200, 1);
+    for (let i = 0; i < n; i++) {
+      const a  = (i / n) * Math.PI * 2 - Math.PI / 2;
+      const a1 = a - Math.PI / n;
+      const a2 = a + Math.PI / n;
+      g.fillTriangle(
+        cx + Math.cos(a1) * inner, cy + Math.sin(a1) * inner,
+        cx + Math.cos(a2) * inner, cy + Math.sin(a2) * inner,
+        cx + Math.cos(a)  * outer, cy + Math.sin(a)  * outer,
+      );
+    }
+    // Тело
+    g.fillStyle(0xff5522, 1);
+    g.fillCircle(cx, cy, inner + 1);
+    // Блик
+    g.fillStyle(0xff8866, 1);
+    g.fillEllipse(cx - 3, cy - 5, 9, 7);
+    // Глаза
+    g.fillStyle(0x1a0000, 1);
+    g.fillCircle(cx - 5, cy - 2, 4);
+    g.fillCircle(cx + 5, cy - 2, 4);
+    // Злые брови
+    g.lineStyle(3, 0x1a0000, 1);
+    g.beginPath(); g.moveTo(cx - 11, cy - 9); g.lineTo(cx - 3, cy - 6); g.strokePath();
+    g.beginPath(); g.moveTo(cx + 11, cy - 9); g.lineTo(cx + 3, cy - 6); g.strokePath();
+    g.generateTexture('enemy-spike', s, s);
     g.destroy();
   }
 
